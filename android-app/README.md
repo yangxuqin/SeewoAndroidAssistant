@@ -1,4 +1,4 @@
-# Android App · Aura 解锁 / 锁定 v0.2
+# Android App · Aura 解锁 / 锁定 v0.2.1
 
 纯原生 Android 遥控端：**framework View + Java**，不引入 AndroidX、Compose、
 Kotlin stdlib 或任何第三方运行库。界面刻意保持简陋，以实体方向键的按键机为第一优先级。
@@ -16,7 +16,7 @@ Kotlin stdlib 或任何第三方运行库。界面刻意保持简陋，以实体
 - Gradle `9.8.1`
 - JDK 25（AGP 要求 JDK 17+）
 - compileSdk / targetSdk `37`，minSdk `24`
-- versionCode `2`，versionName `0.2.0`
+- versionCode `2`，versionName `0.2.1`
 
 ## 构建
 
@@ -40,11 +40,11 @@ BT="$ANDROID_HOME/build-tools/37.0.0"
 "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app-release-aligned.apk
 "$BT/apksigner" sign \
   --ks "$AURA_KEYSTORE" --ks-key-alias aura-unlock \
-  --out ../dist/AuraUnlock-0.2.0.apk app-release-aligned.apk
-"$BT/apksigner" verify --verbose ../dist/AuraUnlock-0.2.0.apk
+  --out ../dist/AuraUnlock-0.2.1.apk app-release-aligned.apk
+"$BT/apksigner" verify --verbose ../dist/AuraUnlock-0.2.1.apk
 ```
 
-本次 0.2.0 签名 APK 为 **33,725 字节（约 33 KB）**，校验 APK Signature Scheme v2 / v3。
+本次 0.2.1 签名 APK 为 **33,725 字节（约 33 KB）**，校验 APK Signature Scheme v2 / v3。
 相对 0.1.0 的 18,726,262 字节 debug APK，体积约减少 99.82%。
 
 > 若要重新发布更新版本，请继续使用原发布密钥签名，否则已安装用户不能覆盖升级。
@@ -132,7 +132,7 @@ app/src/main/res/
 **提示桥已连接但控制器未就绪**：重启希沃管家，并确认 HugoAura-Enhanced 正常加载。
 
 **锁定失败**：查看桥日志，确认希沃管家还是支持
-`startLockTask(true)` 的版本（签名由 `1.6.7.4018` 确认）；检查桥是否已更新到 0.2.0。
+`startLockTask(true)` 的版本（签名由 `1.6.7.4018` 确认）；检查桥是否已更新到 0.2.1。
 
 **按方向键没有反应**：确认从后台返回后焦点在“解锁”；若当前在 Token 输入框里，
 先按返回键收起输入法，再按向下键。

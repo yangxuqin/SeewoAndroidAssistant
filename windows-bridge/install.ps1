@@ -1,4 +1,4 @@
-#requires -RunAsAdministrator
+﻿#requires -RunAsAdministrator
 <#
 .SYNOPSIS
   Install the Aura LAN Bridge into an existing HugoAura-Enhanced / Seewo Manager installation.
@@ -160,6 +160,77 @@ function Test-SameFileContent([string]$Left, [string]$Right) {
     }
 }
 
+function Get-HardlinkBackings([string]$Target) {
+    $result = @()
+    try {
+        $drive = Split-Path -Qualifier $Target
+        $lines = @(& fsutil.exe hardlink list $Target 2>$null)
+        foreach ($line in $lines) {
+            $item = [string]$line
+            if ([string]::IsNullOrWhiteSpace($item)) { continue }
+            $item = $item.Trim()
+            if ($item -notmatch "^[A-Za-z]:") { $item = $drive + $item }
+            try { $full = [IO.Path]::GetFullPath($item) } catch { continue }
+            if ($full -ieq [IO.Path]::GetFullPath($Target)) { continue }
+            if (Test-Path -LiteralPath $full -PathType Leaf) { $result += $full }
+        }
+    } catch {
+        # 不是硬链接或 fsutil 不可用时返回空数组。
+    }
+    return $result
+}
+
+function Update-HookViaHardlinkBacking([string]$Source, [string]$Target) {
+    foreach ($candidate in @(Get-HardlinkBackings $Target)) {
+        try {
+            Copy-Item -LiteralPath $Source -Destination $candidate -Force -ErrorAction Stop
+            if (Test-SameFileContent $Source $Target) { return $candidate }
+        } catch {
+            # 尝试下一个可写的 backing。
+        }
+    }
+    return $null
+}
+
+function Disable-HookViaHardlinkBacking([string]$Target) {
+    $marker = "Legacy Aura LAN Bridge hook disabled by installer"
+    $stub = "// " + $marker + [Environment]::NewLine + "module.exports = {};" + [Environment]::NewLine
+    foreach ($candidate in @(Get-HardlinkBackings $Target)) {
+        try {
+            [IO.File]::WriteAllText($candidate, $stub, (New-Object System.Text.UTF8Encoding($false)))
+            $text = [IO.File]::ReadAllText($Target)
+            if ($text.Contains($marker) -and -not $text.Contains("seewo-aura-bridge")) { return $candidate }
+        } catch {
+            # 尝试下一个可写的 backing。
+        }
+    }
+    return $null
+}
+
+function Disable-StaleBridgeHooks([string]$HooksDir, [string]$KeepPath, [string]$Source) {
+    $files = @(Get-ChildItem -LiteralPath $HooksDir -Filter "lanBridge_*.js" -File -ErrorAction SilentlyContinue)
+    foreach ($file in $files) {
+        if ($file.FullName -ieq $KeepPath) { continue }
+        $text = ""
+        try { $text = [IO.File]::ReadAllText($file.FullName) } catch { continue }
+        $isBridge = $text.Contains("seewo-aura-bridge") -or (Test-SameFileContent $Source $file.FullName)
+        if (-not $isBridge) { continue }
+        try {
+            Remove-Item -LiteralPath $file.FullName -Force -ErrorAction Stop
+            Write-Ok "Removed stale hook $($file.FullName)"
+            continue
+        } catch {
+            # 删除被保护拦截时，通过可写硬链接 backing 把旧钩子改成无害模块。
+        }
+        $disabledBacking = Disable-HookViaHardlinkBacking $file.FullName
+        if ($disabledBacking) {
+            Write-Ok "Disabled stale hook $($file.FullName) via $disabledBacking"
+        } else {
+            throw "Could not disable stale hook $($file.FullName). Stop Seewo Manager / file protection and retry."
+        }
+    }
+}
+
 function Install-HookFile([string]$Source, [string]$HooksDir, [string]$BackingRoot) {
     $target = Join-Path $HooksDir "lanBridge.js"
 
@@ -181,12 +252,32 @@ function Install-HookFile([string]$Source, [string]$HooksDir, [string]$BackingRo
         $copyError = $_
     }
 
-    # 2) 兜底：把内容写到可写目录，再在 hooks 目录创建硬链接。
+    # 2) 如果旧钩子已经是硬链接，且另一个链接指向可写文件，就直接更新那个 backing。
+    #    这样标准文件名 lanBridge.js 的内容就地升级，不需要删除受保护的目录项，
+    #    也不会留下两个同时运行的桥钩子。
+    $updatedBacking = Update-HookViaHardlinkBacking -Source $Source -Target $target
+    if ($updatedBacking) {
+        return [pscustomobject]@{
+            Path    = $target
+            Mode    = "hardlink-updated"
+            Backing = $updatedBacking
+        }
+    }
+
+    # 3) 兜底：把内容写到可写目录，再在 hooks 目录创建硬链接。
     #    火绒/希沃的文件保护允许创建目录项（New-Item/mklink），但会拦截写内容和删除；
     #    硬链接只创建目录项，内容由 backing 文件提供。
     $backingDir = $BackingRoot
     New-Item -ItemType Directory -Force -Path $backingDir | Out-Null
+    $stamp = Get-Date -Format "yyyyMMddHHmmss"
     $backing = Join-Path $backingDir "lanBridge.hook.js"
+    if (Test-Path -LiteralPath $backing) {
+        $existingLinks = @(Get-HardlinkBackings $backing)
+        if ($existingLinks.Count -gt 0) {
+            # 不复用已被旧钩子引用的 backing，避免更新到一半把旧钩子内容也改掉。
+            $backing = Join-Path $backingDir ("lanBridge.hook_" + $stamp + ".js")
+        }
+    }
     Copy-Item -Path $Source -Destination $backing -Force -ErrorAction Stop
 
     # 保证 Seewo 进程（可能是 seewo 用户）能读取 backing 文件。
@@ -201,11 +292,16 @@ function Install-HookFile([string]$Source, [string]$HooksDir, [string]$BackingRo
         try {
             Remove-Item -Path $target -Force -ErrorAction Stop
         } catch {
-            # 删除被拦截时换一个文件名；HugoAura 会加载 hooks 目录下所有 .js。
+            # 删除被拦截时先停用旧钩子，再用另一个文件名。
         }
     }
     if (Test-Path $target) {
-        $linkTarget = Join-Path $HooksDir ("lanBridge_" + (Get-Date -Format "yyyyMMddHHmmss") + ".js")
+        $disabledOld = Disable-HookViaHardlinkBacking $target
+        if (-not $disabledOld) {
+            throw "Existing hook could not be removed or disabled. Stop Seewo Manager / file protection and retry."
+        }
+        Write-Ok "Disabled old hook via $disabledOld"
+        $linkTarget = Join-Path $HooksDir ("lanBridge_" + $stamp + ".js")
     }
 
     cmd.exe /c mklink /H "$linkTarget" "$backing" | Out-Null
@@ -271,7 +367,7 @@ function Write-BridgeConfig([string]$Dir, [string]$BridgeToken, [bool]$Overwrite
     }
 }
 
-Write-Host "Aura LAN Bridge installer v0.2" -ForegroundColor Magenta
+Write-Host "Aura LAN Bridge installer v0.2.1" -ForegroundColor Magenta
 Write-Host "HugoAura-Enhanced companion - LAN remote unlock for Seewo Manager"
 
 if (-not (Test-Path $sourceFile)) {
@@ -328,12 +424,16 @@ if ($SkipHookCopy) {
         New-Item -ItemType Directory -Force -Path $hooksDir | Out-Null
         try {
             $installed = Install-HookFile -Source $sourceFile -HooksDir $hooksDir -BackingRoot $backingRoot
+            Disable-StaleBridgeHooks -HooksDir $hooksDir -KeepPath $installed.Path -Source $sourceFile
             Write-Ok $installed.Path
             if ($installed.Mode -eq "hardlink") {
                 Write-Warn "Huorong/Seewo file protection blocked a normal copy."
                 Write-Warn "Installed via a hard link instead. Keep this backing file:"
                 Write-Warn "  $($installed.Backing)"
                 Write-Warn "Do not delete or move the backing file, or the hook will break."
+            } elseif ($installed.Mode -eq "hardlink-updated") {
+                Write-Ok "Updated existing hardlinked hook in place."
+                Write-Ok "Writable backing: $($installed.Backing)"
             } elseif ($installed.Mode -eq "already") {
                 Write-Ok "Already up to date (same content)."
             }
@@ -418,14 +518,26 @@ if ($Restart) {
 }
 
 if ($restartNow) {
-    $process = Get-Process -Name "SeewoServiceAssistant" -ErrorAction SilentlyContinue
-    if ($process) {
+    $process = @(Get-Process -Name "SeewoServiceAssistant" -ErrorAction SilentlyContinue)
+    $oldIds = @($process | ForEach-Object { $_.Id })
+    $autoRestarted = @()
+    if ($process.Count -gt 0) {
         Stop-Process -Name "SeewoServiceAssistant" -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Seconds 2
+        # SeewoCoreService 通常会自动拉起新进程；先等它，避免再手工启动出第二个实例。
+        for ($i = 0; $i -lt 24; $i++) {
+            Start-Sleep -Milliseconds 500
+            $autoRestarted = @(Get-Process -Name "SeewoServiceAssistant" -ErrorAction SilentlyContinue |
+                Where-Object { $oldIds -notcontains $_.Id })
+            if ($autoRestarted.Count -gt 0) { break }
+        }
     }
     $exe = Get-ChildItem -Path (Split-Path -Parent $validResources[0]) -Filter "SeewoServiceAssistant.exe" -ErrorAction SilentlyContinue |
         Select-Object -First 1
-    if ($exe) {
+    if ($autoRestarted.Count -gt 0) {
+        Write-Ok "Seewo Manager auto-restarted by its service"
+    } elseif (@(Get-Process -Name "SeewoServiceAssistant" -ErrorAction SilentlyContinue).Count -gt 0) {
+        Write-Warn "Seewo Manager is still running; restart it manually so the new hook loads."
+    } elseif ($exe) {
         Start-Process -FilePath $exe.FullName
         Write-Ok "Seewo Manager restarted"
     } else {

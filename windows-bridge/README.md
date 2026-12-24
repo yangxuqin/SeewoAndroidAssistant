@@ -1,4 +1,4 @@
-# Windows Bridge · Aura LAN Bridge v0.2
+# Windows Bridge · Aura LAN Bridge v0.2.1
 
 这是配合 **HugoAura-Enhanced** 的 Windows 端局域网解锁 / 锁定桥。
 
@@ -201,6 +201,14 @@ Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18923/api/v1/lock" `
 WindowHooksManager patched; waiting for main-process central
 Lock controller attached (module 33)
 ```
+
+## 升级与文件保护（v0.2.1）
+
+- 安装脚本保存为带 BOM 的 UTF-8，Windows PowerShell 5.1 可直接解析；
+- 旧 `lanBridge.js` 若是硬链接，脚本会优先通过另一个可写 backing 就地更新，不产生重复钩子；
+- 无法删除受保护旧钩子时，先把旧 backing 改为无害模块，再安装新钩子，避免两个桥争抢 18923 端口；
+- 会清理 `lanBridge_*.js` 中仍在工作的旧桥副本；
+- 重启时先等待 `SeewoCoreService` 自动拉起新进程，不会额外手工启动第二个实例。
 
 ## 火绒 / 希沃文件保护导致 Access denied
 

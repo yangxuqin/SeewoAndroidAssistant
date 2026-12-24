@@ -1,2 +1,2 @@
-29823d60bae54d3baa848bc75d0cd0b8e29256113ae671880cf483341bf0d9fe  dist/AuraUnlock-0.2.0.apk
-5a7a821c37558bfa63c2847c4a09455806cc717ccaa4839ebcfaf5addf95e861  dist/aura-lan-bridge-0.2.0.zip
+be95842e6b42104502ec1ae5c0e043ce86202af7ab4859e6d9235139757a4de6  dist/AuraUnlock-0.2.1.apk
+725938ff9dadedc90628b003e88650f1f06abffb2df442f421d10005a3f3f26f  dist/aura-lan-bridge-0.2.1.zip

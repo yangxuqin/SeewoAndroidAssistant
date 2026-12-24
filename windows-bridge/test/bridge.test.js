@@ -143,7 +143,7 @@ test("Aura LAN Bridge v0.2", async (t) => {
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
     assert.equal(res.body.service, "seewo-aura-bridge");
-    assert.equal(res.body.version, "0.2.0");
+    assert.equal(res.body.version, "0.2.1");
   });
 
   await t.test("status requires token", async () => {
@@ -227,7 +227,7 @@ test("Aura LAN Bridge v0.2", async (t) => {
     assert.ok(replies.length >= 1, "expected at least one discovery reply");
     const body = replies[0].body;
     assert.equal(body.service, "seewo-aura-bridge");
-    assert.equal(body.version, "0.2.0");
+    assert.equal(body.version, "0.2.1");
     assert.equal(body.port, target.port);
   });
 

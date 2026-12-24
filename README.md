@@ -6,7 +6,9 @@
 [HugoAura-Enhanced](https://github.com/HugoAura-CE/Main-Enhanced)
 的配套工具，调用 HugoAura 已接管的希沃锁屏控制器完成解锁或锁定。
 
-> **v0.2 同时支持解锁和锁定。** 安卓端改为纯原生 View + Java 的精简实现，专门适配实体方向键的按键机。
+> **v0.2.1 同时支持解锁和锁定。** 安卓端改为纯原生 View + Java 的精简实现，专门适配实体方向键的按键机。
+
+> **v0.2.1 安装器补丁**：恢复 Windows PowerShell 5.1 所需的 UTF-8 BOM；对受保护的旧硬链接钩子改为就地更新，自动停用重复钩子，并避免在希沃服务已自动重启时再次手工拉起第二个实例。
 
 ---
 
@@ -21,7 +23,7 @@ SeewoAndroidAssistant/
 │   └── test/                Node 自动化测试（不需要 Windows）
 ├── android-app/             Android 遥控端（原生 View + Java，无第三方依赖）
 │   └── app/                 APK 工程
-├── dist/                    0.2.0 发行产物
+├── dist/                    0.2.1 发行产物
 └── docs/
     └── PROTOCOL.md          HTTP / UDP 协议说明
 ```
@@ -75,7 +77,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 - 询问是否重启希沃管家。
 
 更新桥之后同样需要重启希沃管家。Windows 桥的发布压缩包是
-`dist/aura-lan-bridge-0.2.0.zip`（解压后运行其中的 `install.ps1`）。
+`dist/aura-lan-bridge-0.2.1.zip`（解压后运行其中的 `install.ps1`）。
 健康检查（手机或另一台电脑浏览器）：
 
 ```
@@ -87,7 +89,7 @@ http://192.168.1.100:18923/health
 直接安装发行 APK：
 
 ```
-dist/AuraUnlock-0.2.0.apk
+dist/AuraUnlock-0.2.1.apk
 ```
 
 或在 WSL / Linux 中构建（JDK 25，Android SDK 37）：
@@ -238,7 +240,7 @@ cd android-app
 | Windows 桥测试 | Node v24.22.3，**18 项全部通过** |
 | Android debug 构建 | 成功，APK 约 64 KB |
 | Android release 构建 | 成功，R8 + 资源压缩；签名 APK 约 33 KB（33,725 字节） |
-| APK 体积对比 | 旧 0.1.0 debug APK 18,726,262 字节 → 新 0.2.0 release APK 33,725 字节，约缩小 99.82% |
+| APK 体积对比 | 旧 0.1.0 debug APK 18,726,262 字节 → 新 0.2.1 release APK 33,725 字节，约缩小 99.82% |
 | 签名校验 | `apksigner verify` 通过，APK Signature Scheme v2 / v3 |
 
 **仍未做真实端到端验证**：未在本机把新版钩子部署并重启希沃管家后实际锁屏，

@@ -41,7 +41,7 @@ const os = require("os");
 const crypto = require("crypto");
 const dgram = require("dgram");
 
-const VERSION = "0.2.0";
+const VERSION = "0.2.1";
 const SERVICE = "seewo-aura-bridge";
 const DEFAULT_PORT = 18923;
 const DEFAULT_DISCOVERY_PORT = 18924;

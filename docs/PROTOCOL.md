@@ -1,4 +1,4 @@
-# Aura LAN Bridge Protocol v0.2
+# Aura LAN Bridge Protocol v0.2.1
 
 Windows 桥默认监听：
 
@@ -39,7 +39,7 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
 {
   "ok": true,
   "service": "seewo-aura-bridge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "timestamp": "2026-12-24T12:00:00.000Z"
 }
 ```
@@ -54,7 +54,7 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
 {
   "ok": true,
   "service": "seewo-aura-bridge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "locked": true,
   "controllerReady": true,
   "hugoAuraVersion": "v0.3.1",
@@ -198,7 +198,7 @@ AURA_DISCOVER_V1
 ```json
 {
   "service": "seewo-aura-bridge",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "name": "SEEWO-PC",
   "port": 18923,
   "timestamp": "2026-12-24T12:00:00.000Z"

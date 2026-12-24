@@ -217,7 +217,7 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
-            android:text="v0.2.0 · 原生精简版 · 明文 HTTP 仅限可信局域网"
+            android:text="v0.2.1 · 原生精简版 · 明文 HTTP 仅限可信局域网"
             android:textColor="#6B7280"
             android:textSize="11sp" />
     </LinearLayout>
