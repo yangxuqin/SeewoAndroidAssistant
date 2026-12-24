@@ -36,6 +36,7 @@ process.env.LAN_BRIDGE_CONFIG = configPath;
 const bridge = require("../lanBridge");
 
 const calls = [];
+const lockCalls = [];
 const fakeController = {
   message: { operationLogId: "0", screenLockStatus: 1 },
   windows: ["screenLock_0"],
@@ -47,7 +48,10 @@ const fakeController = {
   unlockAction(op = 1) {
     this.stopLockTask({ actionOperator: op, operationLogId: "0" });
   },
-  startLockTask() {
+  startLockTask(manual) {
+    // 与希沃管家 1.6.7.4018 的模块 33 一致：本地锁屏必须传 true。
+    if (manual !== true) throw new Error("startLockTask requires true");
+    lockCalls.push(manual);
     this.message = { operationLogId: "0", screenLockStatus: 1 };
     this.windows = ["screenLock_0"];
   },
@@ -117,7 +121,7 @@ function discover(port, timeoutMs = 1200) {
   });
 }
 
-test("Aura LAN Bridge v0.1", async (t) => {
+test("Aura LAN Bridge v0.2", async (t) => {
   let target = null;
 
   await t.test("starts HTTP and UDP discovery", async () => {
@@ -139,7 +143,7 @@ test("Aura LAN Bridge v0.1", async (t) => {
     assert.equal(res.status, 200);
     assert.equal(res.body.ok, true);
     assert.equal(res.body.service, "seewo-aura-bridge");
-    assert.equal(res.body.version, "0.1.0");
+    assert.equal(res.body.version, "0.2.0");
   });
 
   await t.test("status requires token", async () => {
@@ -190,13 +194,32 @@ test("Aura LAN Bridge v0.1", async (t) => {
     assert.equal(res.body.error, "not_locked");
   });
 
-  await t.test("lock endpoint is explicitly not implemented in v0.1", async () => {
-    fakeController.startLockTask();
+  await t.test("lock calls module 33 startLockTask(true)", async () => {
+    const before = lockCalls.length;
     const res = await request(target.port, "POST", "/api/v1/lock", TOKEN);
-    assert.equal(res.status, 501);
-    assert.equal(res.body.error, "not_implemented");
-    fakeController.message = null;
-    fakeController.windows = [];
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.locked, true);
+    assert.equal(res.body.message, "locked");
+    assert.equal(lockCalls.length, before + 1);
+    assert.equal(lockCalls[lockCalls.length - 1], true);
+  });
+
+  await t.test("lock returns 409 when already locked", async () => {
+    const res = await request(target.port, "POST", "/api/v1/lock", TOKEN);
+    assert.equal(res.status, 409);
+    assert.equal(res.body.error, "already_locked");
+    assert.equal(res.body.locked, true);
+  });
+
+  await t.test("unlock works again after remote lock", async () => {
+    const before = calls.length;
+    const res = await request(target.port, "POST", "/api/v1/unlock", TOKEN);
+    assert.equal(res.status, 200);
+    assert.equal(res.body.ok, true);
+    assert.equal(res.body.locked, false);
+    assert.equal(calls.length, before + 1);
+    assert.equal(fakeController.message, null);
   });
 
   await t.test("UDP discovery replies with service info", async () => {
@@ -204,12 +227,11 @@ test("Aura LAN Bridge v0.1", async (t) => {
     assert.ok(replies.length >= 1, "expected at least one discovery reply");
     const body = replies[0].body;
     assert.equal(body.service, "seewo-aura-bridge");
-    assert.equal(body.version, "0.1.0");
+    assert.equal(body.version, "0.2.0");
     assert.equal(body.port, target.port);
   });
 
   await t.test("bad token is rate limited", async () => {
-    fakeController.startLockTask();
     for (let i = 0; i < 5; i += 1) {
       const res = await request(target.port, "GET", "/api/v1/status", "wrong-token");
       assert.ok(res.status === 401 || res.status === 429);

@@ -1,6 +1,6 @@
-# Windows Bridge · Aura LAN Bridge v0.1
+# Windows Bridge · Aura LAN Bridge v0.2
 
-这是配合 **HugoAura-Enhanced** 的 Windows 端局域网解锁桥。
+这是配合 **HugoAura-Enhanced** 的 Windows 端局域网解锁 / 锁定桥。
 
 ## 文件
 
@@ -36,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 .\install.ps1 -HugoAuraDir "C:\Users\seewo\Documents\HugoAura"
 ```
 
-安装后必须**重启希沃管家**（或重启 HugoAura 注入的进程），因为
+安装或更新后必须**重启希沃管家**（或重启 HugoAura 注入的进程），因为
 `windowHooksManager.loadHooks()` 只在启动时扫描 hooks 目录。
 
 ## 配置文件
@@ -50,6 +50,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
   "discovery": true,
   "discoveryPort": 18924,
   "token": "xxxxxxxxxxxxxxxxxxxxxxxx",
+  "auth": true,
   "lanOnly": true,
   "unlockCooldownMs": 800,
   "logToFile": true
@@ -65,7 +66,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 | `token` | 访问令牌；`auth: true` 时安卓端需填写 |
 | `auth` | `true`（默认）要求 token；`false` 时局域网内免令牌 |
 | `lanOnly` | 只允许私有网段访问 |
-| `unlockCooldownMs` | 解锁冷却，毫秒 |
+| `unlockCooldownMs` | 解锁和锁定共用的动作冷却，毫秒；字段名为兼容 v0.1 保留 |
 | `logToFile` | 是否写 `logs/lanBridge.log` |
 
 修改配置后重启希沃管家生效。
@@ -79,7 +80,7 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 .\install.ps1 -SkipHookCopy -NoAuth
 ```
 
-关闭鉴权后，**同一局域网内任何设备都可以解锁**，仅剩 `lanOnly` 私有网段限制。
+关闭鉴权后，**同一局域网内任何设备都可以解锁或锁定**，仅剩 `lanOnly` 私有网段限制。
 确认网络可信再使用；想恢复时把 `"auth"` 改回 `true`，重启管家，并在安卓端填回 token。
 
 > **多用户提示**：安装脚本会扫描 `C:\Users\*\Documents\HugoAura`，给每个已存在的
@@ -101,25 +102,32 @@ C:\Users\<用户>\Documents\HugoAura\logs\lanBridge.log
 
 ## 工作原理
 
-HugoAura 的 `resources/aura/init/main/windowHooksManager.js` 会：
-
-```js
-const files = fs.readdirSync(hooksPath);
-files.forEach((file) => {
-  if (!file.endsWith(".js")) return;
-  const hook = require(path.join(hooksPath, file));
-  ...
-});
-```
-
-因此 `lanBridge.js` 被 require 时会执行 `bootstrap()`：
+HugoAura 的 `resources/aura/init/main/windowHooksManager.js` 会读取
+`resources/aura/mainProcess/hooks/` 下所有 `.js` 并 `require`，因此
+`lanBridge.js` 被 require 时会执行 `bootstrap()`：
 
 1. 读取/创建 `lanBridge.json`；
 2. 启动 HTTP 服务（`0.0.0.0:18923`）和 UDP 发现（`18924`）；
-3. 通过 `module.parent` 找到 `WindowHooksManager`，patch
-   `prototype.initHookForWindow`；
+3. 通过 `module.parent` 与 `require.cache` 找到 `WindowHooksManager`，
+   patch `prototype.initHookForWindow`；
 4. 第一个窗口创建时捕获 `central`，解析模块 33；
-5. 收到解锁请求后调用 `stopLockTask({ actionOperator: 1, operationLogId: "0" })`。
+5. 收到请求后调用控制器自己的方法：
+   - 解锁：`stopLockTask({ actionOperator: 1, operationLogId: "0" })`；
+   - 锁定：`startLockTask(true)`。
+
+### 为什么锁定是 `startLockTask(true)`
+
+从本机安装的希沃管家 `1.6.7.4018` 的 `app.asar` 中模块 33 可确认：
+
+- `userLock()` 直接执行 `this.startLockTask(true)`；
+- 云端锁屏消息路径执行 `this.startLockTask(false, e.data)`；
+- `startLockTask(e, t)` 最后读取 `this.message.operationLogId`。无参调用时
+  `this.message` 为 undefined，会抛 TypeError，不能使用。
+
+所以桥调用 `startLockTask(true)`，由希沃控制器创建 `screenLock_*` 全屏窗口、
+入队锁屏任务并上报 `operationLogId: "0"` 的锁屏回执。它不依赖云连接，也不经过
+HugoAura 的 `lockScreenInterceptor`（该钩子包装 `onMessage`，新版还包装
+`userLock`；本机 0.3.x 版本的注释明确说明直接 `startLockTask` 的手动锁屏不受影响）。
 
 模块 33 定位顺序：
 
@@ -128,7 +136,71 @@ files.forEach((file) => {
    `unlockStreamControl` / `lockStreamControl` 特征扫描；
 3. 校验实例具有 `stopLockTask` / `startLockTask` / `unlockAction`。
 
-全程 fail-soft：找不到控制器不会崩溃，只会让 `/api/v1/unlock` 返回 503。
+全程 fail-soft：找不到控制器不会崩溃，只会让 `/api/v1/unlock` 和
+`/api/v1/lock` 返回 503。
+
+## HTTP API
+
+详见 [../docs/PROTOCOL.md](../docs/PROTOCOL.md)。
+
+- `GET /health`（无鉴权）
+- `GET /api/v1/status`
+- `GET|POST /api/v1/ping`
+- `POST /api/v1/unlock`
+- `POST /api/v1/lock`
+
+除 `/health` 外都需要：
+
+```
+X-Aura-Token: <token>
+```
+
+或：
+
+```
+Authorization: Bearer <token>
+```
+
+解锁和锁定共用 `unlockCooldownMs`（默认 800ms）冷却，v0.2 的响应：
+解锁成功为 `unlocked` / `unlock_sent`；锁定成功为 `locked` / `lock_sent`；
+未锁屏解锁为 409 `not_locked`，已锁屏再锁定为 409 `already_locked`。
+
+## 手动验证（在 Windows 本机）
+
+先看健康检查（不需要 token）：
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:18923/health"
+```
+
+再查状态（把 `<token>` 换成 `lanBridge.json` 里的 token；若 `auth:false` 可省略）：
+
+```powershell
+Invoke-RestMethod -Uri "http://127.0.0.1:18923/api/v1/status" `
+  -Headers @{ "X-Aura-Token" = "<token>" }
+```
+
+锁屏后手动解锁：
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18923/api/v1/unlock" `
+  -Headers @{ "X-Aura-Token" = "<token>" }
+```
+
+主动锁定（会真的锁住本机屏幕，请先保存工作）：
+
+```powershell
+Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18923/api/v1/lock" `
+  -Headers @{ "X-Aura-Token" = "<token>" }
+```
+
+如果 `controllerReady` 为 `false`，查看
+`Documents\HugoAura\logs\lanBridge.log`，应能看到：
+
+```
+WindowHooksManager patched; waiting for main-process central
+Lock controller attached (module 33)
+```
 
 ## 火绒 / 希沃文件保护导致 Access denied
 
@@ -141,7 +213,7 @@ Copy-Item : 对路径“...\hooks\lanBridge.js”的访问被拒绝
 即使 PowerShell 是管理员，这也可能是 **火绒安全软件** 或希沃的文件保护驱动
 在拦截对 `Program Files` 的写入（常见现象：可以创建空文件，但不能写入内容/删除）。
 
-安装脚本现在会自动兜底：
+安装脚本会自动兜底：
 
 1. 先尝试普通复制；
 2. 被拦截时，把 `lanBridge.js` 写到可写目录
@@ -163,66 +235,20 @@ Copy-Item : 对路径“...\hooks\lanBridge.js”的访问被拒绝
 
 安装完成后重新开启火绒防护。卸载时如果删除被拦截，同样需要临时关闭保护。
 
-## 手动验证（在 Windows 本机）
-
-先看健康检查（不需要 token）：
-
-```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:18923/health"
-```
-
-再查状态（把 `<token>` 换成 `lanBridge.json` 里的 token）：
-
-```powershell
-Invoke-RestMethod -Uri "http://127.0.0.1:18923/api/v1/status" `
-  -Headers @{ "X-Aura-Token" = "<token>" }
-```
-
-锁屏后手动解锁：
-
-```powershell
-Invoke-RestMethod -Method Post -Uri "http://127.0.0.1:18923/api/v1/unlock" `
-  -Headers @{ "X-Aura-Token" = "<token>" }
-```
-
-如果 `controllerReady` 为 `false`，查看
-`Documents\HugoAura\logs\lanBridge.log`，应能看到：
-
-```
-WindowHooksManager patched; waiting for main-process central
-Lock controller attached (module 33)
-```
-
-## HTTP API
-
-详见 [../docs/PROTOCOL.md](../docs/PROTOCOL.md)。
-
-- `GET /health`（无鉴权）
-- `GET /api/v1/status`
-- `GET|POST /api/v1/ping`
-- `POST /api/v1/unlock`
-- `POST /api/v1/lock`（v0.1 固定 501）
-
-除 `/health` 外都需要：
-
-```
-X-Aura-Token: <token>
-```
-
-或：
-
-```
-Authorization: Bearer <token>
-```
-
 ## 测试
 
 ```bash
 cd windows-bridge
-node --test test/
+npm test
+# 或显式指定文件（Node 24 不再接受目录参数）
+node --test test/bridge.test.js test/config-bom.test.js test/parent-integration.test.js
 ```
 
 不需要 Electron / Windows；测试用假 `central` 和假锁屏控制器模拟模块 33。
+v0.2 共 18 项全部通过，覆盖健康检查、鉴权限流、状态、解锁、锁定
+（假控制器按真实签名要求 `startLockTask(true)`）、409 状态、UDP 发现，以及
+`WindowHooksManager` → require 桥 → 捕获 central → 解锁 → 锁定 → 再查询状态的
+生产路径。自动化测试不能替代真实希沃锁屏验证。
 
 ## 卸载
 
@@ -242,10 +268,11 @@ node --test test/
 
 ## 兼容性说明
 
-- 经验证：希沃管家 `1.6.7.4018` + HugoAura-Enhanced `v0.3.1`（安装日志）。
-- 希沃管家内嵌的 Electron/Node 版本可能较老，桥**不使用**
-  `Buffer.toString("base64url")`（Node 15+ 才有），兼容 Node 12/14。
-- 不同版本模块编号可能漂移；桥自带特征扫描兜底。
-- HugoAura 更新可能覆盖 `aura/mainProcess/hooks/`，重新运行安装脚本即可。
+- 解锁路径沿用 v0.1 在希沃管家 `1.6.7.4018` + HugoAura-Enhanced `v0.3.1` 上的实现；
+- v0.2 的 `startLockTask(true)` 签名由本机 `1.6.7.4018` 的 `app.asar` 模块 33 代码确认；
+- 希沃管家内嵌的 Electron/Node 版本可能较老，桥不使用
+  `Buffer.toString("base64url")`（Node 15+ 才有），兼容 Node 12/14；
+- 不同版本模块编号可能漂移；桥自带特征扫描兜底；
+- HugoAura 更新可能覆盖 `aura/mainProcess/hooks/`，重新运行安装脚本即可；
 - 桥不修改 `app.asar`，不修改 HugoAura 的 `config.json`，只新增
   `lanBridge.js` 和一个独立的 `lanBridge.json`。

@@ -1,8 +1,8 @@
 // @ts-check
 /**
- * Aura LAN Bridge v0.1
+ * Aura LAN Bridge v0.2
  * ------------------------------------------------------------------
- * 配合 HugoAura-Enhanced 使用的局域网解锁桥。
+ * 配合 HugoAura-Enhanced 使用的局域网解锁 / 锁定桥。
  *
  * 放置位置:
  *   <希沃管家安装目录>\resources\aura\mainProcess\hooks\lanBridge.js
@@ -20,8 +20,9 @@
  *   （模块 399 -> 模块 33.onMessage -> stopLockTask），
  *   因此不需要知道密码或激活码，也不会修改 HugoAura 的 asar。
  *
- * v0.1 范围:
- *   - 只实现解锁；锁屏接口保留为 501。
+ * v0.2 范围:
+ *   - 解锁：调用模块 33.stopLockTask({ actionOperator: 1 })；
+ *   - 锁定：调用模块 33.startLockTask(true)（与本地锁屏按钮同一条路径）；
  *   - 不修改 HugoAura 任何文件，只新增本文件。
  *
  * 安全:
@@ -40,7 +41,7 @@ const os = require("os");
 const crypto = require("crypto");
 const dgram = require("dgram");
 
-const VERSION = "0.1.0";
+const VERSION = "0.2.0";
 const SERVICE = "seewo-aura-bridge";
 const DEFAULT_PORT = 18923;
 const DEFAULT_DISCOVERY_PORT = 18924;
@@ -61,7 +62,7 @@ const state = {
   httpPort: 0,
   discoveryPort: 0,
   startedAt: Date.now(),
-  lastUnlockAt: 0,
+  lastActionAt: 0,
   authFailures: new Map(),
   bootstrapped: false,
 };
@@ -584,6 +585,64 @@ function doUnlock() {
   };
 }
 
+/**
+ * 主动锁定。希沃管家 1.6.7.4018 的模块 33 中，userLock() 等价于
+ * startLockTask(true)：创建 screenLock_* 全屏窗口、挂接锁屏键盘，
+ * 并用 operationLogId "0" 上报锁屏回执。无参 startLockTask() 会读取
+ * undefined.operationLogId 而抛错，远程指令路径则是 startLockTask(false, data)。
+ * 这里直接走本地锁屏的 true 分支，不经过云端，也不依赖 HugoAura 的拦截开关。
+ */
+function doLock() {
+  const controller = getController();
+  if (!controller) {
+    return {
+      status: 503,
+      body: {
+        ok: false,
+        error: "controller_not_ready",
+        message: "未找到希沃锁屏控制器。请确认 HugoAura-Enhanced 已加载，并重启希沃管家。",
+      },
+    };
+  }
+
+  if (isLocked(controller)) {
+    return {
+      status: 409,
+      body: {
+        ok: false,
+        error: "already_locked",
+        message: "当前已经处于锁屏状态。",
+        locked: true,
+      },
+    };
+  }
+
+  try {
+    controller.startLockTask(true);
+  } catch (err) {
+    logError("startLockTask(true) failed", err);
+    return {
+      status: 500,
+      body: {
+        ok: false,
+        error: "lock_failed",
+        message: "调用锁屏控制器失败：" + (err && err.message ? err.message : String(err)),
+      },
+    };
+  }
+
+  const isNowLocked = isLocked(controller);
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      locked: isNowLocked,
+      message: isNowLocked ? "locked" : "lock_sent",
+      timestamp: new Date().toISOString(),
+    },
+  };
+}
+
 async function handleRequest(req, res) {
   const started = Date.now();
   const ip = normalizeIp(req.socket.remoteAddress);
@@ -665,32 +724,49 @@ async function handleRequest(req, res) {
         statusCode = 405;
         return sendJson(res, statusCode, { ok: false, error: "method_not_allowed" });
       }
+      // unlockCooldownMs 是 v0.1 的配置名；v0.2 起同时约束解锁与锁定，
+      // 保持旧字段名以免已有 lanBridge.json 失效。
       const cooldown = state.config && Number(state.config.unlockCooldownMs);
       if (Number.isFinite(cooldown) && cooldown > 0) {
-        const elapsed = Date.now() - state.lastUnlockAt;
+        const elapsed = Date.now() - state.lastActionAt;
         if (elapsed < cooldown) {
           statusCode = 429;
           return sendJson(res, statusCode, {
             ok: false,
             error: "too_frequent",
-            message: "解锁请求过于频繁，请稍后再试。",
+            message: "操作请求过于频繁，请稍后再试。",
             retryAfterMs: cooldown - elapsed,
           });
         }
       }
-      state.lastUnlockAt = Date.now();
+      state.lastActionAt = Date.now();
       const result = doUnlock();
       statusCode = result.status;
       return sendJson(res, statusCode, result.body);
     }
 
     if (pathname === "/api/v1/lock" || pathname === "/api/lock") {
-      statusCode = 501;
-      return sendJson(res, statusCode, {
-        ok: false,
-        error: "not_implemented",
-        message: "v0.1 仅实现解锁，锁屏将在后续版本提供。",
-      });
+      if (req.method !== "POST") {
+        statusCode = 405;
+        return sendJson(res, statusCode, { ok: false, error: "method_not_allowed" });
+      }
+      const cooldown = state.config && Number(state.config.unlockCooldownMs);
+      if (Number.isFinite(cooldown) && cooldown > 0) {
+        const elapsed = Date.now() - state.lastActionAt;
+        if (elapsed < cooldown) {
+          statusCode = 429;
+          return sendJson(res, statusCode, {
+            ok: false,
+            error: "too_frequent",
+            message: "操作请求过于频繁，请稍后再试。",
+            retryAfterMs: cooldown - elapsed,
+          });
+        }
+      }
+      state.lastActionAt = Date.now();
+      const result = doLock();
+      statusCode = result.status;
+      return sendJson(res, statusCode, result.body);
     }
 
     statusCode = 404;

@@ -1,4 +1,4 @@
-﻿#requires -RunAsAdministrator
+#requires -RunAsAdministrator
 <#
 .SYNOPSIS
   Install the Aura LAN Bridge into an existing HugoAura-Enhanced / Seewo Manager installation.
@@ -271,7 +271,7 @@ function Write-BridgeConfig([string]$Dir, [string]$BridgeToken, [bool]$Overwrite
     }
 }
 
-Write-Host "Aura LAN Bridge installer v0.1" -ForegroundColor Magenta
+Write-Host "Aura LAN Bridge installer v0.2" -ForegroundColor Magenta
 Write-Host "HugoAura-Enhanced companion - LAN remote unlock for Seewo Manager"
 
 if (-not (Test-Path $sourceFile)) {

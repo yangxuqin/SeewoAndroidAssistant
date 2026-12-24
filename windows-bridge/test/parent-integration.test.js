@@ -83,7 +83,8 @@ const fakeController = {
   unlockAction(op = 1) {
     this.stopLockTask({ actionOperator: op, operationLogId: "0" });
   },
-  startLockTask() {
+  startLockTask(manual) {
+    if (manual !== true) throw new Error("wrong lock argument: " + manual);
     this.message = { operationLogId: "0", screenLockStatus: 1 };
     this.windows = ["screenLock_0"];
   },
@@ -135,6 +136,18 @@ async function main() {
   const unlock = await request(port, "POST", "/api/v1/unlock", "parent-test-token-123");
   if (unlock.status !== 200 || unlocked !== 1) {
     throw new Error("unlock failed: " + unlock.body + " calls=" + unlocked);
+  }
+
+  const lock = await request(port, "POST", "/api/v1/lock", "parent-test-token-123");
+  const lockedStatus = JSON.parse(lock.body);
+  if (lock.status !== 200 || lockedStatus.locked !== true) {
+    throw new Error("lock failed: " + lock.body);
+  }
+
+  const afterLock = await request(port, "GET", "/api/v1/status", "parent-test-token-123");
+  const parsedAfterLock = JSON.parse(afterLock.body);
+  if (afterLock.status !== 200 || parsedAfterLock.locked !== true) {
+    throw new Error("lock did not restore locked state: " + afterLock.body);
   }
 
   console.log("PARENT-OK");

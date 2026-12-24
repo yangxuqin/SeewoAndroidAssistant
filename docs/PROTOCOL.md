@@ -1,4 +1,4 @@
-# Aura LAN Bridge Protocol v0.1
+# Aura LAN Bridge Protocol v0.2
 
 Windows 桥默认监听：
 
@@ -26,7 +26,7 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
 
 鉴权失败：
 
-- 第 1-4 次：`401 unauthorized`
+- 第 1-5 次：`401 unauthorized`
 - 同一来源 IP 连续 5 次失败后：`429 rate_limited`，封禁 30 秒
 
 ---
@@ -39,8 +39,8 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
 {
   "ok": true,
   "service": "seewo-aura-bridge",
-  "version": "0.1.0",
-  "timestamp": "2026-12-13T12:00:00.000Z"
+  "version": "0.2.0",
+  "timestamp": "2026-12-24T12:00:00.000Z"
 }
 ```
 
@@ -54,7 +54,7 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
 {
   "ok": true,
   "service": "seewo-aura-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "locked": true,
   "controllerReady": true,
   "hugoAuraVersion": "v0.3.1",
@@ -62,13 +62,13 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
   "addresses": ["192.168.1.100"],
   "port": 18923,
   "uptimeSec": 128,
-  "timestamp": "2026-12-13T12:00:00.000Z"
+  "timestamp": "2026-12-24T12:00:00.000Z"
 }
 ```
 
 | 字段 | 说明 |
 |---|---|
-| `locked` | 当前是否检测到希沃锁屏 |
+| `locked` | 当前是否检测到希沃锁屏（`controller.message` 或 `controller.windows` 非空） |
 | `controllerReady` | 是否找到模块 33 锁屏控制器 |
 | `hugoAuraVersion` | HugoAura 版本（拿不到时为 null） |
 | `addresses` | 本机私有 IPv4 地址 |
@@ -80,7 +80,7 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
 
 ## POST /api/v1/unlock
 
-需要鉴权。请求体可以为空，桥会读取并丢弃（上限 64 KB）。
+需要鉴权。请求体可以为空或 `{}`，桥会读取并丢弃（上限 64 KB）。
 
 成功：
 
@@ -89,11 +89,16 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
   "ok": true,
   "locked": false,
   "message": "unlocked",
-  "timestamp": "2026-12-13T12:00:00.000Z"
+  "timestamp": "2026-12-24T12:00:00.000Z"
 }
 ```
 
 `message` 可能为 `unlocked` 或 `unlock_sent`（调用后仍检测到锁屏时）。
+桥内部调用模块 33：
+
+```js
+controller.stopLockTask({ actionOperator: 1, operationLogId: "0" });
+```
 
 未锁屏：
 
@@ -119,15 +124,54 @@ Token 来自 `Documents\HugoAura\lanBridge.json`。
 
 ## POST /api/v1/lock
 
-v0.1 未实现，固定返回 `501`：
+需要鉴权。请求体可以为空或 `{}`，上限 64 KB。
+
+桥调用模块 33 的本地锁屏分支：
+
+```js
+controller.startLockTask(true);
+```
+
+在希沃管家 `1.6.7.4018` 中这等价于 `controller.userLock()`；`true` 表示
+本地锁屏，`operationLogId` 为 `"0"`。不要改为无参调用，也不要改走
+`startLockTask(false, data)` 的云端消息分支。
+
+成功：
 
 ```json
 {
-  "ok": false,
-  "error": "not_implemented",
-  "message": "v0.1 仅实现解锁，锁屏将在后续版本提供。"
+  "ok": true,
+  "locked": true,
+  "message": "locked",
+  "timestamp": "2026-12-24T12:00:00.000Z"
 }
 ```
+
+若调用返回后控制器尚未报告锁屏，`locked` 为 false，`message` 为
+`lock_sent`；客户端可稍后刷新状态。
+
+已经处于锁屏：
+
+- HTTP `409`
+- `{"ok":false,"error":"already_locked","message":"当前已经处于锁屏状态。","locked":true}`
+
+控制器未就绪：
+
+- HTTP `503`
+- `{"ok":false,"error":"controller_not_ready","message":"未找到希沃锁屏控制器..."}`
+
+锁定调用异常：
+
+- HTTP `500`
+- `{"ok":false,"error":"lock_failed","message":"..."}`
+
+### 冷却
+
+解锁和锁定共用同一个冷却时间，默认 `unlockCooldownMs: 800`（保留 v0.1
+字段名以兼容已有配置）。冷却期内再请求任一动作都会得到：
+
+- HTTP `429`
+- `{"ok":false,"error":"too_frequent","message":"操作请求过于频繁，请稍后再试。","retryAfterMs":420}`
 
 ---
 
@@ -154,10 +198,10 @@ AURA_DISCOVER_V1
 ```json
 {
   "service": "seewo-aura-bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "name": "SEEWO-PC",
   "port": 18923,
-  "timestamp": "2026-12-13T12:00:00.000Z"
+  "timestamp": "2026-12-24T12:00:00.000Z"
 }
 ```
 
@@ -184,7 +228,7 @@ AURA_DISCOVER_V1
 ## 安全建议
 
 - 只在可信局域网使用；
-- 不要把 18923/18924 映射到公网；
+- 不要把 18923/18924 端口映射到公网；
 - 定期更换 `lanBridge.json` 的 token 并重启希沃管家；
 - 不使用时把 `enabled` 设为 false 或卸载桥；
-- v0.1 无 TLS，token 在局域网内以明文传输，请自行评估风险。
+- v0.2 仍无 TLS，token 在局域网内以明文传输，请自行评估风险。
