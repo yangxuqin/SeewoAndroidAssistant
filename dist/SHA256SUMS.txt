@@ -1,0 +1,2 @@
+3b0d94dc3cfdc06035bc2875b3cfd8c052b8050460b53d573d09b5f27a56d81e  dist/AuraUnlock-0.1.0-debug.apk
+9f5003a5777cfb2739c2476c9fe518bb252ce5566c52e17d91539994bf09d670  dist/aura-lan-bridge-0.1.0.zip

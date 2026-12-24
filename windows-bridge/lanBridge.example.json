@@ -1,0 +1,11 @@
+{
+  "enabled": true,
+  "port": 18923,
+  "discovery": true,
+  "discoveryPort": 18924,
+  "token": "replace-with-a-long-random-token",
+  "auth": true,
+  "lanOnly": true,
+  "unlockCooldownMs": 800,
+  "logToFile": true
+}

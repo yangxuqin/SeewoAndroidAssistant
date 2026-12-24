@@ -1,0 +1,9 @@
+{
+  "name": "aura-lan-bridge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "LAN unlock bridge for HugoAura-Enhanced / Seewo Manager",
+  "scripts": {
+    "test": "node --test test/"
+  }
+}
