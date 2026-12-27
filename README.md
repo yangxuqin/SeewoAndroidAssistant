@@ -47,8 +47,15 @@ android-app/
 
 ## 2. 下载与构建
 
-发行产物在 `dist/`。当前 `main` 分支版本 **0.3.0**（versionCode 4），`applicationId` 保持
-`io.github.seewoassistant.auraunlock`，可直接覆盖安装旧版（前提是使用同一签名密钥）。
+发行产物在 `dist/`。当前版本 **0.3.0**（versionCode 4），`applicationId` 为
+`io.github.seewoassistant.auraunlock`：
+
+- `dist/SeewoAssistant-0.3.0.apk`：已签名正式发布版（R8 + 资源压缩，约 42 KB，APK Signature Scheme v2/v3）。
+- `dist/SHA256SUMS.txt`：发行文件校验和。
+
+> **签名变更提示**：v0.2.1 使用的旧发布密钥已无法取得，v0.3.0 使用**全新的发布密钥**重新签名。
+> 因此从 v0.2.1 或 0.3.0 debug 测试包覆盖安装会出现签名不一致，需先卸载旧版再安装 v0.3.0。
+> 卸载会清除 App 内保存的连接地址和 Token，请安装后重新填写；自 v0.3.0 起使用同一发布密钥签名的后续版本可相互覆盖升级。
 
 ### 构建（WSL / Linux 已验证）
 
@@ -70,19 +77,31 @@ cd android-app
 
 ### 签名发布
 
-仓库**不包含发布私钥**。旧版 0.2.1 使用仓库外的原发布密钥签名；要对已安装用户提供覆盖升级，
-请继续使用原密钥对 release APK 签名：
+`dist/SeewoAssistant-0.3.0.apk` 已使用独立发布密钥签名，并通过 `apksigner` 校验（v2 + v3）：
+
+| 项 | 值 |
+|---|---|
+| 证书 DN | `CN=Seewo Assistant, OU=SeewoAndroidAssistant, O=yangxuqin, C=CN` |
+| 密钥 | RSA 4096-bit，SHA256withRSA |
+| 证书有效期 | 2026-12-27 ~ 2054-05-14 |
+| 证书 SHA-256 | `39d4a621bcb87e8446e327459b2aae54a14666ff2b44a27d4c3888fccb6d8608` |
+
+仓库**不包含发布私钥与口令**；它们只保存在构建者本机仓库外，请单独、安全地备份。
+私钥丢失后无法给已安装用户提供覆盖升级。使用同一发布密钥重新签名的命令：
 
 ```bash
 BT="$ANDROID_HOME/build-tools/37.0.0"
 "$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app-release-aligned.apk
-"$BT/apksigner" sign --ks "$YOUR_KEYSTORE" --ks-key-alias "$YOUR_ALIAS" \
+export KS_PASS='…'  # 从安全位置读取发布密钥口令，切勿写入仓库
+"$BT/apksigner" sign --ks "$YOUR_KEYSTORE" --ks-type PKCS12 --ks-key-alias "$YOUR_ALIAS" \
+  --ks-pass env:KS_PASS --key-pass env:KS_PASS \
   --out ../dist/SeewoAssistant-0.3.0.apk app-release-aligned.apk
-"$BT/apksigner" verify --verbose ../dist/SeewoAssistant-0.3.0.apk
+"$BT/apksigner" verify --verbose --print-certs ../dist/SeewoAssistant-0.3.0.apk
 ```
 
-`dist/` 内提供的是本环境可构建的 **debug 签名测试包**（`SeewoAssistant-0.3.0-debug.apk`，约 80 KB），
-与旧版 release 签名不同，不能直接覆盖旧版安装；正式发布请按上面步骤用原密钥签名。
+发行包 `SeewoAssistant-0.3.0.apk` 的 SHA-256：
+`60d480cb1ce2fda27c3d178ba24be3a15f8d7fc0df62fc99f0c70d3bd94f5375`。
+`assembleDebug` 生成的调试包仅位于构建目录，不随 Release 发布。
 
 ---
 
@@ -167,13 +186,14 @@ BT="$ANDROID_HOME/build-tools/37.0.0"
 | 项目 | 结果 |
 |---|---|
 | Android debug 构建（AGP 9.4.1 / Gradle 9.8.1 / JDK 25 / SDK 37.0） | 成功；`app-debug.apk` 80,388 字节，包名不变、versionCode 4 / versionName 0.3.0 |
+| Android release 构建与签名 | 成功；`SeewoAssistant-0.3.0.apk` 42,041 字节；`apksigner verify` 通过 v2 + v3；证书 SHA-256 见上表 |
 | APK 清单检查（`aapt2 dump badging`） | `application-label:'希沃助手'`；`touchscreen`/`faketouch` 均 not-required；仅 `INTERNET` 权限 |
 | APK 签名校验（debug） | `apksigner verify` 通过（APK Signature Scheme v2） |
 | `KfsApi` JVM 联调（真实 KFS 服务 + HTML 旧接口模拟） | 通过：状态/启动/重复启动拒绝/停止/`hugo_delay_sec`/401/HTML 异常/旧接口降级均验证 |
 | HugoBridge Node 测试 | 18 项全部通过（在独立仓库内） |
-| KFSnet 服务端 pytest | 58 项全部通过（在 KFSnet 仓库内） |
+| KFSnet 服务端与 EXE | 58 项 pytest 全部通过；`KFS.exe` 在 Windows 11 上完成隔离冒烟（状态 / 鉴权 / 启停 / 页面注入），详见 KFSnet README |
 
-**未做真机验证**：本环境没有 Android 模拟器/按键机与 Windows 真机；按键焦点路径、真实希沃锁屏/`sc start` 需在设备上实测。
+**未做 Android 真机验证**：本环境没有 Android 模拟器/按键机；按键焦点路径、真实希沃锁屏/`sc start` 需在目标设备上实测。
 
 ---
 
@@ -187,7 +207,7 @@ BT="$ANDROID_HOME/build-tools/37.0.0"
 | KFS 显示「离线」/「接口返回了网页而非 JSON」 | 检查电脑 IP、端口、防火墙是否放行 8010；确认该端口是 KFSnet 服务而不是别的 Web 服务；更新到新版 KFSnet |
 | 点「启动Hugo」提示旧版服务/失败 | App 会在缺少 `/api/start_hugo_bat` 时自动降级 `/api/start_hugo`；若服务端旧到没有组合接口，请更新 KFSnet |
 | SAA 连接失败 | 确认 HugoBridge 已安装并重启希沃管家、桥端口 18923 已放行、token 正确；详见 HugoBridge README |
-| 覆盖安装失败/签名冲突 | 正式包需用旧版同一发布密钥签名；`dist` 中 debug APK 仅用于测试，可先卸载旧版再安装 |
+| 覆盖安装失败/签名冲突 | v0.3.0 换用了新的发布密钥，v0.2.1 与 debug 测试包需先卸载再安装；之后同一发布密钥签名的版本可正常覆盖升级 |
 
 ---
 
