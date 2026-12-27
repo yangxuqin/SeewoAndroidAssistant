@@ -1,7 +1,7 @@
-Aura Unlock / SeewoAndroidAssistant
+Aura Unlock / SeewoAndroidAssistant (希沃助手)
 Copyright (C) 2026 contributors
 
-This project is an independent LAN remote unlock/lock companion for
+This project is an independent LAN remote unlock/lock and BAT control companion for
 HugoAura-Enhanced, which is distributed under GPL-3.0-or-later:
   https://github.com/blingbling-bow/HugoAura-Enhanced
 
@@ -9,6 +9,11 @@ HugoAura-Enhanced is itself based on HugoAura by Minoricew and is maintained
 by HugoAura-CE. This project is not affiliated with or endorsed by Seewo,
 HugoAura, HugoAura-CE, or the original HugoAura authors.
 
-No HugoAura source files are bundled in this repository. The Windows bridge is
-loaded by HugoAura's existing hook loader at runtime; the Android app is an
-independent HTTP client.
+No HugoAura source files are bundled in this repository. The Android app is an
+independent HTTP client. The Windows bridge part was originally in this
+repository under windows-bridge/ and has been split into its own repository:
+  https://github.com/yangxuqin/HugoBridge
+It is loaded by HugoAura's existing hook loader at runtime. The Windows BAT
+service part lives in a separate repository:
+  https://github.com/yangxuqin/KFSnet
+and is accessed by this app only over HTTP.

@@ -34,4 +34,20 @@
         <item name="android:focusable">true</item>
         <item name="android:focusableInTouchMode">true</item>
     </style>
+
+    <!-- KFS 三个动作按钮：比 SAA 两个大按钮小一号，三个并排仍适配小屏/按键机 -->
+    <style name="AuraSmallActionButton" parent="@style/AuraActionButton">
+        <item name="android:layout_height">58dp</item>
+        <item name="android:textSize">15sp</item>
+        <item name="android:padding">4dp</item>
+    </style>
+
+    <!-- 顶部模块切换按钮：选中态高亮，聚焦时白框 -->
+    <style name="AuraTabButton" parent="@style/AuraButton">
+        <item name="android:layout_height">44dp</item>
+        <item name="android:background">@drawable/bg_tab</item>
+        <item name="android:textColor">@color/tab_text</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
 </resources>

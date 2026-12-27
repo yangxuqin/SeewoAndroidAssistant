@@ -1,254 +1,196 @@
-# 希沃安卓助手 · Aura 遥控
+# 希沃助手（SeewoAndroidAssistant）· SAA 解锁 + KFS 任务控制
 
-局域网下用安卓手机遥控 Windows 希沃管家的**解锁与锁定**。
+局域网内用安卓设备（尤其是**方向键 / 确认键的按键机**）遥控 Windows 的两类工具：
 
-本项目不是替代希沃管家，也不是重新实现一套锁屏破解；它作为
-[HugoAura-Enhanced](https://github.com/HugoAura-CE/Main-Enhanced)
-的配套工具，调用 HugoAura 已接管的希沃锁屏控制器完成解锁或锁定。
+| 模块 | 功能 | Windows 端 |
+|---|---|---|
+| **SAA 模块** | 解锁 / 锁定希沃管家（HugoAura-Enhanced 配套） | [HugoBridge](https://github.com/yangxuqin/HugoBridge)（原 `windows-bridge/`，已拆分为独立仓库） |
+| **KFS 模块** | BAT 任务远程控制：启动Kill / 停止Kill / 启动Hugo | [KFSnet](https://github.com/yangxuqin/KFSnet)（仅 Windows 独立服务） |
 
-> **v0.2.1 同时支持解锁和锁定。** 安卓端改为纯原生 View + Java 的精简实现，专门适配实体方向键的按键机。
-
-> **v0.2.1 安装器补丁**：恢复 Windows PowerShell 5.1 所需的 UTF-8 BOM；对受保护的旧硬链接钩子改为就地更新，自动停用重复钩子，并避免在希沃服务已自动重启时再次手工拉起第二个实例。
-
----
-
-## 1. 组成
-
-```
-SeewoAndroidAssistant/
-├── windows-bridge/          Windows 端桥（HugoAura 单文件钩子 + 安装脚本）
-│   ├── lanBridge.js         核心：局域网 HTTP + UDP 发现 + 解锁 / 锁定
-│   ├── install.ps1          安装到希沃管家 resources，写配置，开防火墙
-│   ├── uninstall.ps1        卸载
-│   └── test/                Node 自动化测试（不需要 Windows）
-├── android-app/             Android 遥控端（原生 View + Java，无第三方依赖）
-│   └── app/                 APK 工程
-├── dist/                    0.2.1 发行产物
-└── docs/
-    └── PROTOCOL.md          HTTP / UDP 协议说明
-```
+> **本仓库只包含安卓 App 与发行产物。** Windows 端桥与协议文档已迁出到
+> [HugoBridge](https://github.com/yangxuqin/HugoBridge)，Windows BAT 服务在
+> [KFSnet](https://github.com/yangxuqin/KFSnet)。
+> KFSnet 的安卓控制功能（原 `KFSnet/android-app`）已合并进本 App 的 **KFS 模块**，
+> 不再单独维护。
 
 ---
 
-## 2. 它是怎么解锁 / 锁定的
+## 1. App 组成（两个模块，同一 APK）
 
-希沃管家的锁屏最终由主进程单例控制（HugoAura 文档里称为模块 33，
-`screenLockController`）。桥不修改 `app.asar`，而是由 HugoAura 从
-`resources/aura/mainProcess/hooks/` 加载，取得模块 33 后调用它自己的方法：
+- **SAA 模块**（默认进入）：原 Aura 解锁 / 锁定的原生精简实现，原有按键机体验保持不变。
+- **KFS 模块**：合并自 KFSnet 安卓端，并修复原版问题：状态轮询去重、不会并发堆积请求；动作中不误启用按钮；
+  「启动Hugo」按服务端返回的 `hugo_delay_sec` 编排四步流程；对旧版服务缺少 `/api/start_hugo_bat` 自动降级
+  `/api/start_hugo`；对 HTML/非 JSON 响应给出可操作提示。
+- 零第三方运行库：纯 Java + Android framework View + `HttpURLConnection` + 平台内置 `org.json`；
+  不使用 WebView、AndroidX、Compose 或 Kotlin stdlib。
+- 只申请 `INTERNET` 权限，`allowBackup="false"`，明文 HTTP 仅面向可信局域网。
+- 清单声明 `touchscreen` / `faketouch` 均 `required="false"`，无触摸屏的大屏/按键机也能安装。
 
-- **解锁**：`controller.stopLockTask({ actionOperator: 1, operationLogId: "0" })`；
-- **锁定**：`controller.startLockTask(true)`，与模块 33 的 `userLock()` 走同一路径。
-
-`startLockTask(true)` 这个参数不是可选的。本机安装的希沃管家
-`1.6.7.4018` 中，无参 `startLockTask()` 会读取未定义的
-`operationLogId` 并抛错；远程指令路径实际是
-`startLockTask(false, data)`，`userLock()` 则是 `startLockTask(true)`。
-桥使用 `true` 分支，并沿用 `operationLogId: "0"`，不经过云端，也不依赖
-HugoAura 的远程锁屏拦截开关。
-
-两条路径都由希沃自己的控制器创建或关闭锁屏窗口，不需要密码、激活码，
-不截图、不模拟鼠标键盘，也不会把数据发到云端。
+```
+android-app/
+├── app/src/main/java/io/github/seewoassistant/auraunlock/
+│   ├── MainActivity.java          # 顶部模块切换 + SAA 逻辑 + KFS 逻辑（同一 Activity，两个页面）
+│   └── net/
+│       ├── BridgeApi.java         # SAA：Aura 桥 /api/v1/{status,unlock,lock}
+│       ├── BridgeDiscovery.java   # SAA：UDP 18924 广播发现
+│       └── KfsApi.java            # KFS：/api/{status,start,stop,start_hugo,start_hugo_bat} 客户端
+└── app/src/main/res/
+    ├── layout/activity_main.xml   # 顶部模块切换 + SAA 页 + KFS 页（同一时间只显示一页）
+    ├── drawable/bg_action.xml     # 解锁/锁定与 KFS 动作按钮（含焦点白框）
+    ├── drawable/bg_button.xml     # 设置按钮
+    ├── drawable/bg_tab.xml        # 顶部模块切换（选中 / 聚焦状态）
+    ├── color/action_text.xml / button_text.xml / tab_text.xml
+    └── values/styles.xml / themes.xml / strings.xml / colors.xml
+```
 
 ---
 
-## 3. 快速开始
+## 2. 下载与构建
 
-### 3.1 Windows 端
+发行产物在 `dist/`。当前 `main` 分支版本 **0.3.0**（versionCode 4），`applicationId` 保持
+`io.github.seewoassistant.auraunlock`，可直接覆盖安装旧版（前提是使用同一签名密钥）。
 
-要求：
+### 构建（WSL / Linux 已验证）
 
-- Windows 10 / 11；
-- 已安装希沃管家（已验证的方法签名来自 `1.6.7.4018`）；
-- 已安装 **HugoAura-Enhanced**；
-- 安装脚本需要管理员权限（复制到 `Program Files`、创建防火墙规则）。
-
-在 `windows-bridge` 目录打开**管理员 PowerShell**：
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
-```
-
-脚本会：
-
-- 自动查找 `C:\Program Files (x86)\Seewo\SeewoService\SeewoService_*\SeewoServiceAssistant\resources`；
-- 复制 `lanBridge.js` 到 `resources\aura\mainProcess\hooks\`；
-- 在 `C:\Users\<用户>\Documents\HugoAura\lanBridge.json` 写入随机 token；
-- 创建私有网络下的 TCP `18923` / UDP `18924` 防火墙规则；
-- 询问是否重启希沃管家。
-
-更新桥之后同样需要重启希沃管家。Windows 桥的发布压缩包是
-`dist/aura-lan-bridge-0.2.1.zip`（解压后运行其中的 `install.ps1`）。
-健康检查（手机或另一台电脑浏览器）：
-
-```
-http://192.168.1.100:18923/health
-```
-
-### 3.2 Android 端
-
-直接安装发行 APK：
-
-```
-dist/AuraUnlock-0.2.1.apk
-```
-
-或在 WSL / Linux 中构建（JDK 25，Android SDK 37）：
+环境：JDK 25、Android SDK（platform `android-37.0`、build-tools `37.0.0`）、Gradle Wrapper 9.8.1、AGP 9.4.1。
 
 ```bash
+export JAVA_HOME=/usr/lib/jvm/java-25-openjdk-amd64
+export ANDROID_HOME=/opt/android-sdk
 cd android-app
 ./gradlew :app:assembleDebug
-# 输出：app/build/outputs/apk/debug/app-debug.apk
+# 输出：app/build/outputs/apk/debug/app-debug.apk（约 80 KB）
+./gradlew :app:assembleRelease
+# 未签名输出：app/build/outputs/apk/release/app-release-unsigned.apk（R8 + 资源压缩）
 ```
 
-安装 APK 后：
+> 若当前网络访问 Maven Central 被拒绝（403），可在本地 `~/.gradle/init.gradle` 或 `--init-script`
+> 把 `repo.maven.apache.org` / `repo1.maven.org` 指向可用镜像（如阿里云 `public`、
+> `gradle-plugin`、`google`）；仓库自身保持标准 `google() / mavenCentral() / gradlePluginPortal()` 配置。
 
-1. 手机和电脑连同一个 Wi-Fi / 局域网；
-2. 点击“扫描局域网”自动发现桥；或手动填写电脑 IP、端口、Token；
-3. “保存并测试”，看到“在线”；
-4. 用方向键选择“解锁”或“锁定”，按确认键执行。
+### 签名发布
 
-> 如果电脑有多个网卡/IP，优先填写和手机同网段的那个。Windows 上可用
-> `ipconfig` 查看。
-
----
-
-## 4. 按键机操作
-
-- **进入应用时焦点固定在“解锁”按钮上**，无需触摸屏；
-- 按**左右方向键**在“解锁 / 锁定”之间切换，焦点按钮会变成亮绿色并带白色描边；
-- 按**确认键（OK / Enter / 方向键中键）**直接执行所选动作，没有额外弹窗；
-- 按**向下方向键**进入底部的“连接设置”：主机、端口、Token、保存并测试、扫描；
-- 焦点在设置区时，方向键按 Android 原生焦点顺序移动；返回上级焦点后可再次用左右键选择动作；
-- 从后台返回时焦点也会回到“解锁”；
-- 设置全部放在主要操作按钮下方，小屏设备可滚动；应用声明不要求触摸屏。
-
----
-
-## 5. 安全说明
-
-- 桥默认 `lanOnly: true`，只接受私有网段（10/8、172.16/12、192.168/16、
-  CGNAT、IPv6 ULA/link-local）的请求。如果校园网使用公网地址段导致 403，
-  确认网络安全后可把 `lanOnly` 改为 `false`（风险自负）。
-- 多用户电脑上，安装脚本会给每个 `Documents\HugoAura` 写配置；请使用希沃管家
-  实际运行账户下的 token。
-- 默认所有 `/api/*` 接口都需要 `X-Aura-Token` 或 `Authorization: Bearer <token>`。
-  如果 `lanBridge.json` 里设 `"auth": false`，则局域网内免令牌；此时任何同网段设备
-  都能解锁或锁定，请只在可信网络使用。
-- Token 使用 18 字节随机数（Base64URL），保存在
-  `Documents\HugoAura\lanBridge.json`，日志不会打印完整 token。
-- 同一 IP 连续 5 次鉴权失败会被封禁 30 秒；解锁和锁定共用默认 800ms 冷却。
-- **HTTP 是明文**，仅用于可信局域网。不要把 `18923/18924` 端口映射到公网，
-  不要在公共 Wi-Fi 使用。
-- 换 token：编辑 `lanBridge.json` 的 `token`，重启希沃管家。
-- 不使用时运行 `windows-bridge\uninstall.ps1`，或把 `enabled` 设为 `false`。
-
----
-
-## 6. v0.2 范围
-
-已实现：
-
-- Android 手机 → Windows 希沃管家，局域网解锁与锁定；
-- 手动填写 / UDP 广播自动发现；
-- Token 鉴权、限流、局域网限制；
-- 状态查询（是否锁屏、控制器是否就绪、桥版本）；
-- 最近 8 次操作记录（内存，不落盘）；
-- 按键机焦点导航：默认解锁、左右切换解锁/锁定、设置下置。
-
-暂不包含：
-
-- 远程关机 / 重启 / 唤醒；
-- 截图 / 屏幕共享；
-- 多设备管理、账号体系、HTTPS；
-- 开机自启（由希沃管家自身启动，桥随 HugoAura 加载）；
-- 确认对话框、操作密码或二次验证。
-
----
-
-## 7. 故障排查
-
-### `controllerReady: false`
-
-说明桥连上了，但没有找到锁屏控制器。可能原因：
-
-1. 安装/更新后没有重启希沃管家；
-2. HugoAura 没有正常注入（打开 HugoAura 配置页确认）；
-3. 希沃管家版本变化导致模块 33 编号/方法名变化。桥会尝试用
-   `unlockStreamControl` / `lockStreamControl` 特征扫描兜底；如果仍失败，
-   请把 `Documents\HugoAura\logs\lanBridge.log` 和希沃管家日志发到 issue。
-
-### 解锁返回 500 或锁定返回 500
-
-- 解锁失败：`stopLockTask` 调用异常；
-- 锁定失败：`startLockTask(true)` 调用异常，请确认希沃管家版本的方法签名是否变化；
-- 查看 `Documents\HugoAura\logs\lanBridge.log` 中的 `ERROR` 行。
-
-### 安装时报 Access denied（火绒 / 希沃文件保护）
-
-即使以管理员运行，火绒或希沃的文件保护也可能拦截对
-`resources\aura\mainProcess\hooks` 的写入。安装脚本会自动尝试**硬链接兜底**：
-把内容写到可写目录，再在 hooks 目录创建 `lanBridge.js` 硬链接。
-如果硬链接也被拦截，按 `windows-bridge/README.md` 的说明处理。
-
-### 手机连不上
-
-- 确认手机和电脑在同一网段；
-- Windows 防火墙是否允许 TCP 18923 / UDP 18924（脚本会建私有网络规则）；
-- 公司/学校 Wi-Fi 可能开启 AP 隔离，设备之间无法互访；
-- 电脑有虚拟网卡（VMware/VirtualBox/Hyper-V）时，确认填写的是真实局域网 IP。
-
-### 按键机无法选择按钮
-
-- 确认按的是左右方向键；焦点在“解锁”时为亮绿色；
-- 按向下方向键进入设置；要回到按钮可连续按向上方向键；
-- 如果输入法占用了方向键，先按返回键收起输入法。
-
----
-
-## 8. 开发、测试与构建产物
-
-### Windows 桥
+仓库**不包含发布私钥**。旧版 0.2.1 使用仓库外的原发布密钥签名；要对已安装用户提供覆盖升级，
+请继续使用原密钥对 release APK 签名：
 
 ```bash
-cd windows-bridge
-npm test
-# 等价于：node --test test/bridge.test.js test/config-bom.test.js test/parent-integration.test.js
+BT="$ANDROID_HOME/build-tools/37.0.0"
+"$BT/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk app-release-aligned.apk
+"$BT/apksigner" sign --ks "$YOUR_KEYSTORE" --ks-key-alias "$YOUR_ALIAS" \
+  --out ../dist/SeewoAssistant-0.3.0.apk app-release-aligned.apk
+"$BT/apksigner" verify --verbose ../dist/SeewoAssistant-0.3.0.apk
 ```
 
-测试覆盖：HTTP 健康检查 / 鉴权 / Token 错误限流；状态查询；未锁屏 409；
-锁定调用 `startLockTask(true)` 并进入锁屏态、已锁屏 409、锁定后再次解锁；
-UDP 发现；真实生产路径（模拟 `WindowHooksManager` require 桥、patch、
-捕获 central、调用解锁和锁定）。测试中的假控制器按真实模块 33 要求检查
-`startLockTask(true)` 参数。
+`dist/` 内提供的是本环境可构建的 **debug 签名测试包**（`SeewoAssistant-0.3.0-debug.apk`，约 80 KB），
+与旧版 release 签名不同，不能直接覆盖旧版安装；正式发布请按上面步骤用原密钥签名。
 
-### Android
+---
 
-```bash
-cd android-app
-./gradlew :app:assembleDebug
-./gradlew :app:assembleRelease   # R8 minify + resource shrink；输出未签名 APK
-```
+## 3. 按键机操作（两个模块均支持）
 
-- AGP `9.4.1`，Gradle `9.8.1`，JDK 25，compileSdk / targetSdk 37，minSdk 24；
-- 纯 Java + Android framework View，**无 AndroidX、无 Compose、无 Kotlin stdlib 依赖**；
-- Release 使用 R8 与资源压缩，另用独立发布密钥签名（密钥不在仓库内）。
+启动 App 后默认进入 **SAA 模块**，焦点在「解锁」；顶部始终显示 `SAA 解锁` / `KFS 任务` 两个模块切换按钮。
 
-### 本次验证结果
+### 通用导航
+
+| 操作 | 行为 |
+|---|---|
+| 进入时 | 焦点落在当前模块的主操作按钮（SAA 默认「解锁」；KFS 在线时「启动Kill」或运行中的「停止Kill」） |
+| **向上方向键** | 从主操作按钮回到顶部模块切换行 |
+| 模块切换行内 **左 / 右方向键** | 在 `SAA 解锁` 与 `KFS 任务` 之间移动焦点（选中项高亮） |
+| **确认键 / Enter** | 切换并进入当前焦点所在模块，焦点落到该模块主操作按钮 |
+| **向下方向键** | 从动作按钮进入当前模块的连接设置区 |
+| **菜单键 / 设置键** | 直接跳到当前模块的设置区（SAA：电脑 IP；KFS：电脑地址） |
+| 从后台回到前台 | 焦点回到当前模块主操作按钮（默认模块仍为 SAA） |
+
+### SAA 模块（解锁 / 锁定）
+
+- 进入时焦点在「解锁」；**左 / 右方向键**在「解锁 / 锁定」间切换，焦点按钮亮绿色+白框；
+- **确认键**立即执行解锁或锁定（无确认弹窗）；执行完 700ms 后自动刷新状态；
+- **向下**进入连接设置：电脑 IP / 主机名、端口（默认 18923）、Token、保存并测试、扫描局域网；
+- 扫描结果弹窗可用方向键选择；原有行为与配色未改动。
+
+### KFS 模块（BAT 任务控制）
+
+- 在线且任务已停止时焦点默认在「启动Kill」；运行中自动移到「停止Kill」；**左 / 右方向键**只在当前可用动作间循环
+  （启动Kill / 停止Kill / 启动Hugo），不可用动作会置灰且被跳过；
+- **确认键**执行当前动作，日志显示在动作按钮下方；动作进行中再次按确认不会重复发送；
+- **向下**进入 KFS 连接设置：
+  - **电脑地址（含端口）**：如 `http://192.168.1.100:8010`（可省略 `http://`，保存时会规范化并去尾斜杠）；
+  - **访问令牌**：对应 KFSnet `config.json` 的 `server.token`（未配置可留空，密码样式输入框）；
+  - **保存并测试**：保存到应用私有 `SharedPreferences` 并立即请求 `/api/status`，顶部状态显示
+    `在线 · 已停止` / `在线 · 运行中 · PID xxx` / `未授权` / `离线`；
+- 在线后每 1.5 秒轮询状态；切到 SAA 模块或退到后台自动停止轮询，返回时恢复；
+- 「启动Hugo」按服务端配置的延迟编排并逐步显示：
+  1. `1/4 判断 killBat 是否开启...`（`GET /api/status`）
+  2. `2/4` 运行中则 `POST /api/stop` 停主 bat，否则提示无需停止
+  3. `3/4 延迟 <hugo_delay_sec> 秒...`（来自 `/api/status` 的 `hugo_delay_sec`，不再写死 3 秒）
+  4. `4/4 以管理员启动 start.bat...`（`POST /api/start_hugo_bat`，由服务端 `ShellExecuteW runas` 提权）
+  - 若电脑端是旧版服务缺少 `/api/start_hugo_bat`（返回 HTML 404），自动降级调用组合接口 `/api/start_hugo`；
+  - 若返回 HTML 页面（端口指向别的 Web 服务），提示「接口返回了网页而非 JSON…」，不会抛出原始 JSON 异常。
+
+---
+
+## 4. Windows 端准备
+
+### 4.1 SAA 模块所需的桥
+
+按 [HugoBridge](https://github.com/yangxuqin/HugoBridge) 的 README 在 Windows 上安装：
+
+- 要求希沃管家（已验证 `1.6.7.4018`）+ HugoAura-Enhanced；安装脚本需管理员权限；
+- 安装后重启希沃管家，默认 HTTP `18923`、UDP 发现 `18924`；
+- Token 在 `C:\Users\<用户>\Documents\HugoAura\lanBridge.json`；卸载/升级/火绒拦截处理见 HugoBridge 仓库；
+- 协议详见 [HugoBridge docs/PROTOCOL.md](https://github.com/yangxuqin/HugoBridge/blob/main/docs/PROTOCOL.md)。
+
+### 4.2 KFS 模块所需的服务
+
+按 [KFSnet](https://github.com/yangxuqin/KFSnet) 的 README 部署 Windows 服务（源码 `python app.py run` 或 `KFS.exe`）：
+
+- 网页/客户端默认端口 `8010`；`config.json` 的 `server.token` 对应 App 的「访问令牌」；
+- `task.bat_path` 指向目标 killBat 脚本，`task.hugo_bat_path` 指向 `sc start SeewoCoreService` 的 `start.bat`；
+- `hugo.delay_sec` 控制启动Hugo 延迟；`server.open_port` 仅影响网页免大屏锁定，不影响 App；
+- 新版 `/api/status` 返回 `hugo_bat_name` 与 `hugo_delay_sec`，App 据此编排并显示。
+
+---
+
+## 5. 网络与安全
+
+- App 只使用 **HTTP 明文**，仅面向可信局域网；不要把 `18923/18924` 或 `8010` 映射到公网；
+- SAA Token 存在 `aura_unlock_prefs`，KFS Token 存在 `kfs_prefs`，均为应用私有 `SharedPreferences`（不做额外加密）；
+- KFS 模块不会把 token 发到互联网以外地址，日志不打印 token；输入框为密码样式；
+- 选中「解锁 / 锁定」或 KFS 可用动作后按确认键会**立即执行**，请确认当前焦点（白框高亮）；
+- 应用已关闭备份（`android:allowBackup="false"`），只申请 `INTERNET` 权限。
+
+---
+
+## 6. 验证结果（本环境 WSL）
 
 | 项目 | 结果 |
 |---|---|
-| Windows 桥测试 | Node v24.22.3，**18 项全部通过** |
-| Android debug 构建 | 成功，APK 约 64 KB |
-| Android release 构建 | 成功，R8 + 资源压缩；签名 APK 约 33 KB（33,725 字节） |
-| APK 体积对比 | 旧 0.1.0 debug APK 18,726,262 字节 → 新 0.2.1 release APK 33,725 字节，约缩小 99.82% |
-| 签名校验 | `apksigner verify` 通过，APK Signature Scheme v2 / v3 |
+| Android debug 构建（AGP 9.4.1 / Gradle 9.8.1 / JDK 25 / SDK 37.0） | 成功；`app-debug.apk` 80,388 字节，包名不变、versionCode 4 / versionName 0.3.0 |
+| APK 清单检查（`aapt2 dump badging`） | `application-label:'希沃助手'`；`touchscreen`/`faketouch` 均 not-required；仅 `INTERNET` 权限 |
+| APK 签名校验（debug） | `apksigner verify` 通过（APK Signature Scheme v2） |
+| `KfsApi` JVM 联调（真实 KFS 服务 + HTML 旧接口模拟） | 通过：状态/启动/重复启动拒绝/停止/`hugo_delay_sec`/401/HTML 异常/旧接口降级均验证 |
+| HugoBridge Node 测试 | 18 项全部通过（在独立仓库内） |
+| KFSnet 服务端 pytest | 58 项全部通过（在 KFSnet 仓库内） |
 
-**仍未做真实端到端验证**：未在本机把新版钩子部署并重启希沃管家后实际锁屏，
-也未在实体按键机上按键测试；锁屏调用路径来自本机安装包模块 33 的实际代码，
-自动化测试使用模拟控制器，不能替代真机验证。
+**未做真机验证**：本环境没有 Android 模拟器/按键机与 Windows 真机；按键焦点路径、真实希沃锁屏/`sc start` 需在设备上实测。
 
 ---
 
-## 9. 许可证
+## 7. 常见问题
+
+| 现象 | 排查 |
+|---|---|
+| 按方向键没有反应 | 确认当前焦点在哪个模块；在输入框内时方向键移动光标，先按向下/确认收起或跳到按钮；按向上回模块切换行 |
+| KFS 显示「未配置」 | 向下进入 KFS 设置填写地址（如 `http://192.168.1.100:8010`），按「保存并测试」 |
+| KFS 显示「未授权」 | 核对 KFSnet `config.json` 的 `server.token` 是否与 App「访问令牌」一致（注意无多余空格） |
+| KFS 显示「离线」/「接口返回了网页而非 JSON」 | 检查电脑 IP、端口、防火墙是否放行 8010；确认该端口是 KFSnet 服务而不是别的 Web 服务；更新到新版 KFSnet |
+| 点「启动Hugo」提示旧版服务/失败 | App 会在缺少 `/api/start_hugo_bat` 时自动降级 `/api/start_hugo`；若服务端旧到没有组合接口，请更新 KFSnet |
+| SAA 连接失败 | 确认 HugoBridge 已安装并重启希沃管家、桥端口 18923 已放行、token 正确；详见 HugoBridge README |
+| 覆盖安装失败/签名冲突 | 正式包需用旧版同一发布密钥签名；`dist` 中 debug APK 仅用于测试，可先卸载旧版再安装 |
+
+---
+
+## 8. 许可证
 
 GNU GPL-3.0-or-later，见 [LICENSE](LICENSE)。第三方声明见 [NOTICE](NOTICE)。

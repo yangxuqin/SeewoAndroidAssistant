@@ -1,224 +1,487 @@
 <?xml version="1.0" encoding="utf-8"?>
-<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
-    android:id="@+id/rootScroll"
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:fillViewport="true"
-    android:focusable="false"
-    android:focusableInTouchMode="false">
+    android:background="@color/aura_background"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical">
 
+    <!-- ==================== 顶栏：应用名 + 模块切换（SAA / KFS） ==================== -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:orientation="vertical"
-        android:padding="14dp">
+        android:paddingStart="14dp"
+        android:paddingTop="10dp"
+        android:paddingEnd="14dp"
+        android:paddingBottom="6dp">
 
         <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="Aura 解锁 / 锁定"
+            android:text="希沃助手"
             android:textColor="#E5E7EB"
-            android:textSize="22sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="2dp"
-            android:text="希沃管家 · 局域网遥控"
-            android:textColor="#9CA3AF"
-            android:textSize="12sp" />
-
-        <TextView
-            android:id="@+id/statusView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="未连接"
-            android:textColor="#9CA3AF"
             android:textSize="20sp"
             android:textStyle="bold" />
 
         <TextView
-            android:id="@+id/detailView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:lineSpacingExtra="2dp"
-            android:text="左右方向键选择「解锁 / 锁定」，按确认键执行。&#10;向下方向键进入下方设置。"
-            android:textColor="#9CA3AF"
-            android:textSize="13sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/unlockButton"
-                style="@style/AuraActionButton"
-                android:nextFocusLeft="@id/lockButton"
-                android:nextFocusRight="@id/lockButton"
-                android:text="解锁" />
-
-            <Space
-                android:layout_width="10dp"
-                android:layout_height="1dp" />
-
-            <Button
-                android:id="@+id/lockButton"
-                style="@style/AuraActionButton"
-                android:nextFocusLeft="@id/unlockButton"
-                android:nextFocusRight="@id/unlockButton"
-                android:text="锁定" />
-        </LinearLayout>
-
-        <TextView
-            android:id="@+id/messageView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:minHeight="22dp"
-            android:textColor="#FCD34D"
-            android:textSize="14sp" />
-
-        <TextView
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="最近操作"
-            android:textColor="#93C5FD"
-            android:textSize="14sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:id="@+id/historyView"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="4dp"
-            android:lineSpacingExtra="2dp"
-            android:text="暂无记录"
+            android:layout_marginTop="1dp"
+            android:text="SAA 解锁 / 锁定 · KFS BAT 任务控制"
             android:textColor="#9CA3AF"
-            android:textSize="13sp" />
-
-        <View
-            android:layout_width="match_parent"
-            android:layout_height="1dp"
-            android:layout_marginTop="14dp"
-            android:background="#334155" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="连接设置"
-            android:textColor="#93C5FD"
-            android:textSize="16sp"
-            android:textStyle="bold" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="电脑 IP / 主机名"
-            android:textColor="#9CA3AF"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/hostInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:backgroundTint="#475569"
-            android:hint="例如 192.168.1.100"
-            android:imeOptions="actionNext"
-            android:inputType="textUri"
-            android:maxLines="1"
-            android:singleLine="true"
-            android:textColor="#E5E7EB"
-            android:textColorHint="#6B7280"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="端口"
-            android:textColor="#9CA3AF"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/portInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:backgroundTint="#475569"
-            android:digits="0123456789"
-            android:imeOptions="actionNext"
-            android:inputType="number"
-            android:maxLength="5"
-            android:maxLines="1"
-            android:singleLine="true"
-            android:textColor="#E5E7EB"
-            android:textColorHint="#6B7280"
-            android:textSize="16sp" />
-
-        <TextView
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="6dp"
-            android:text="访问令牌（桥未启用鉴权时可留空）"
-            android:textColor="#9CA3AF"
-            android:textSize="12sp" />
-
-        <EditText
-            android:id="@+id/tokenInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:backgroundTint="#475569"
-            android:hint="lanBridge.json 中的 token"
-            android:imeOptions="actionDone"
-            android:inputType="textPassword"
-            android:maxLines="1"
-            android:singleLine="true"
-            android:textColor="#E5E7EB"
-            android:textColorHint="#6B7280"
-            android:textSize="16sp" />
-
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="10dp"
-            android:orientation="horizontal">
-
-            <Button
-                android:id="@+id/saveButton"
-                style="@style/AuraButton"
-                android:text="保存并测试" />
-
-            <Space
-                android:layout_width="10dp"
-                android:layout_height="1dp" />
-
-            <Button
-                android:id="@+id/scanButton"
-                style="@style/AuraButton"
-                android:text="扫描局域网" />
-        </LinearLayout>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="12dp"
-            android:text="按键机：进入时焦点在「解锁」。左右方向键切换「解锁 / 锁定」，按确认键执行；向下方向键进入设置。"
-            android:textColor="#6B7280"
-            android:textSize="12sp" />
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="v0.2.1 · 原生精简版 · 明文 HTTP 仅限可信局域网"
-            android:textColor="#6B7280"
             android:textSize="11sp" />
+
+        <LinearLayout
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="6dp"
+            android:orientation="horizontal">
+
+            <Button
+                android:id="@+id/saaTab"
+                style="@style/AuraTabButton"
+                android:nextFocusDown="@id/unlockButton"
+                android:nextFocusLeft="@id/kfsTab"
+                android:nextFocusRight="@id/kfsTab"
+                android:text="SAA 解锁" />
+
+            <Space
+                android:layout_width="8dp"
+                android:layout_height="1dp" />
+
+            <Button
+                android:id="@+id/kfsTab"
+                style="@style/AuraTabButton"
+                android:nextFocusDown="@id/kfsUrlInput"
+                android:nextFocusLeft="@id/saaTab"
+                android:nextFocusRight="@id/saaTab"
+                android:text="KFS 任务" />
+        </LinearLayout>
     </LinearLayout>
-</ScrollView>
+
+    <!-- ==================== 两个模块页面：同一时间仅显示一个 ==================== -->
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <!-- ==================== SAA 模块（Aura 解锁 / 锁定，保留原按键机体验） ==================== -->
+        <ScrollView
+            android:id="@+id/rootScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:focusable="false"
+            android:focusableInTouchMode="false">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="Aura 解锁 / 锁定"
+                    android:textColor="#E5E7EB"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="希沃管家 · 局域网遥控"
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/statusView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="未连接"
+                    android:textColor="#9CA3AF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/detailView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="左右方向键选择「解锁 / 锁定」，按确认键执行。&#10;向下方向键进入下方设置。"
+                    android:textColor="#9CA3AF"
+                    android:textSize="13sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/unlockButton"
+                        style="@style/AuraActionButton"
+                        android:nextFocusLeft="@id/lockButton"
+                        android:nextFocusRight="@id/lockButton"
+                        android:nextFocusUp="@id/saaTab"
+                        android:text="解锁" />
+
+                    <Space
+                        android:layout_width="10dp"
+                        android:layout_height="1dp" />
+
+                    <Button
+                        android:id="@+id/lockButton"
+                        style="@style/AuraActionButton"
+                        android:nextFocusLeft="@id/unlockButton"
+                        android:nextFocusRight="@id/unlockButton"
+                        android:nextFocusUp="@id/saaTab"
+                        android:text="锁定" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/messageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:minHeight="22dp"
+                    android:textColor="#FCD34D"
+                    android:textSize="14sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="最近操作"
+                    android:textColor="#93C5FD"
+                    android:textSize="14sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/historyView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="暂无记录"
+                    android:textColor="#9CA3AF"
+                    android:textSize="13sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="14dp"
+                    android:background="#334155" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="连接设置"
+                    android:textColor="#93C5FD"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="电脑 IP / 主机名"
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/hostInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:backgroundTint="#475569"
+                    android:hint="例如 192.168.1.100"
+                    android:imeOptions="actionNext"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="#E5E7EB"
+                    android:textColorHint="#6B7280"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="端口"
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/portInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:backgroundTint="#475569"
+                    android:digits="0123456789"
+                    android:imeOptions="actionNext"
+                    android:inputType="number"
+                    android:maxLength="5"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="#E5E7EB"
+                    android:textColorHint="#6B7280"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="访问令牌（桥未启用鉴权时可留空）"
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/tokenInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:backgroundTint="#475569"
+                    android:hint="lanBridge.json 中的 token"
+                    android:imeOptions="actionDone"
+                    android:inputType="textPassword"
+                    android:maxLines="1"
+                    android:singleLine="true"
+                    android:textColor="#E5E7EB"
+                    android:textColorHint="#6B7280"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/saveButton"
+                        style="@style/AuraButton"
+                        android:text="保存并测试" />
+
+                    <Space
+                        android:layout_width="10dp"
+                        android:layout_height="1dp" />
+
+                    <Button
+                        android:id="@+id/scanButton"
+                        style="@style/AuraButton"
+                        android:text="扫描局域网" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="按键机：进入时焦点在「解锁」。左右方向键切换「解锁 / 锁定」，按确认键执行；向上回模块切换，向下进入设置；菜单键直达设置。"
+                    android:textColor="#6B7280"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="SAA 模块 · 原生精简版 · 明文 HTTP 仅限可信局域网"
+                    android:textColor="#6B7280"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </ScrollView>
+
+        <!-- ==================== KFS 模块（BAT 任务远程控制：启动Kill / 停止Kill / 启动Hugo） ==================== -->
+        <ScrollView
+            android:id="@+id/kfsScroll"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:fillViewport="true"
+            android:focusable="false"
+            android:focusableInTouchMode="false"
+            android:visibility="gone">
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="14dp">
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="KFS · BAT 任务控制"
+                    android:textColor="#E5E7EB"
+                    android:textSize="22sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="2dp"
+                    android:text="局域网启动 / 停止 killBat · 启动 Hugo"
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:id="@+id/kfsStatusView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="未连接"
+                    android:textColor="#9CA3AF"
+                    android:textSize="20sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/kfsDetailView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="请先在下方填写 KFS 电脑地址并保存。"
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/kfsStartButton"
+                        style="@style/AuraSmallActionButton"
+                        android:nextFocusDown="@id/kfsUrlInput"
+                        android:nextFocusUp="@id/kfsTab"
+                        android:text="启动Kill" />
+
+                    <Space
+                        android:layout_width="8dp"
+                        android:layout_height="1dp" />
+
+                    <Button
+                        android:id="@+id/kfsStopButton"
+                        style="@style/AuraSmallActionButton"
+                        android:nextFocusDown="@id/kfsUrlInput"
+                        android:nextFocusUp="@id/kfsTab"
+                        android:text="停止Kill" />
+
+                    <Space
+                        android:layout_width="8dp"
+                        android:layout_height="1dp" />
+
+                    <Button
+                        android:id="@+id/kfsHugoButton"
+                        style="@style/AuraSmallActionButton"
+                        android:nextFocusDown="@id/kfsUrlInput"
+                        android:nextFocusUp="@id/kfsTab"
+                        android:text="启动Hugo" />
+                </LinearLayout>
+
+                <TextView
+                    android:id="@+id/kfsMessageView"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="3dp"
+                    android:minHeight="88dp"
+                    android:text="方向键选择「启动Kill / 停止Kill / 启动Hugo」，确认键执行。&#10;向上回模块切换 · 向下进入 KFS 设置。"
+                    android:textColor="#FCD34D"
+                    android:textSize="13sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginTop="12dp"
+                    android:background="#334155" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="KFS 连接设置"
+                    android:textColor="#93C5FD"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="电脑地址（含端口，如 http://192.168.1.100:8010）"
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/kfsUrlInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:backgroundTint="#475569"
+                    android:hint="http://192.168.1.100:8010"
+                    android:imeOptions="actionNext"
+                    android:inputType="textUri"
+                    android:maxLines="1"
+                    android:nextFocusDown="@id/kfsTokenInput"
+                    android:singleLine="true"
+                    android:textColor="#E5E7EB"
+                    android:textColorHint="#6B7280"
+                    android:textSize="16sp" />
+
+                <TextView
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="6dp"
+                    android:text="访问令牌（config.json 未配置 server.token 时可留空）"
+                    android:textColor="#9CA3AF"
+                    android:textSize="12sp" />
+
+                <EditText
+                    android:id="@+id/kfsTokenInput"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:backgroundTint="#475569"
+                    android:hint="X-Auth-Token（可选）"
+                    android:imeOptions="actionDone"
+                    android:inputType="textPassword"
+                    android:maxLines="1"
+                    android:nextFocusDown="@id/kfsSaveButton"
+                    android:singleLine="true"
+                    android:textColor="#E5E7EB"
+                    android:textColorHint="#6B7280"
+                    android:textSize="16sp" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="10dp"
+                    android:orientation="horizontal">
+
+                    <Button
+                        android:id="@+id/kfsSaveButton"
+                        style="@style/AuraButton"
+                        android:text="保存并测试" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:text="按键机：左右方向键在可用动作间切换，确认键执行；动作执行中请稍候。向上回模块切换；菜单键直达设置。"
+                    android:textColor="#6B7280"
+                    android:textSize="12sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:text="KFS 模块 · 配合 KFSnet Windows 服务 · 启动Hugo 延迟由服务端 config.json 决定"
+                    android:textColor="#6B7280"
+                    android:textSize="11sp" />
+            </LinearLayout>
+        </ScrollView>
+    </FrameLayout>
+</LinearLayout>
